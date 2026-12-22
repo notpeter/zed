@@ -4814,7 +4814,7 @@ dependencies = [
  "serde_json",
  "serde_json_lenient",
  "settings",
- "sysinfo 0.39.6",
+ "sysinfo 0.40.5",
  "task",
  "tasks_ui",
  "terminal",
@@ -7183,7 +7183,7 @@ dependencies = [
  "settings",
  "smallvec",
  "strum 0.28.0",
- "sysinfo 0.39.6",
+ "sysinfo 0.40.5",
  "task",
  "telemetry",
  "terminal",
@@ -9043,7 +9043,7 @@ dependencies = [
  "gpui",
  "hdrhistogram",
  "serde_json",
- "sysinfo 0.39.6",
+ "sysinfo 0.40.5",
  "telemetry",
 ]
 
@@ -10034,7 +10034,7 @@ dependencies = [
  "semver",
  "serde_json",
  "settings",
- "sysinfo 0.39.6",
+ "sysinfo 0.40.5",
  "telemetry",
  "theme",
  "theme_settings",
@@ -15853,7 +15853,7 @@ dependencies = [
  "settings",
  "shellexpand",
  "smol",
- "sysinfo 0.39.6",
+ "sysinfo 0.40.5",
  "task",
  "telemetry",
  "tempfile",
@@ -18510,9 +18510,9 @@ dependencies = [
 
 [[package]]
 name = "sysinfo"
-version = "0.39.6"
+version = "0.40.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d2071df9448915b71c4fe6d25deaf1c22f12bd234f01540b77312bb8e41361e6"
+checksum = "0ebe31c61260d7bc4bfc204a2d096c428a4c9ef59ca48bfa693d17fec4f129ad"
 dependencies = [
  "libc",
  "memchr",
@@ -18588,7 +18588,7 @@ dependencies = [
  "release_channel",
  "semver",
  "serde",
- "sysinfo 0.39.6",
+ "sysinfo 0.40.5",
 ]
 
 [[package]]
@@ -18805,7 +18805,7 @@ dependencies = [
  "schemars 1.0.4",
  "serde",
  "settings",
- "sysinfo 0.39.6",
+ "sysinfo 0.40.5",
  "task",
  "theme",
  "theme_settings",
@@ -23403,7 +23403,7 @@ dependencies = [
  "snippet_provider",
  "snippets_ui",
  "svg_preview",
- "sysinfo 0.39.6",
+ "sysinfo 0.40.5",
  "system_specs",
  "tab_switcher",
  "tabular_data_preview",
