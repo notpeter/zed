@@ -793,7 +793,7 @@ strsim = "0.11"
 strum = { version = "0.28", features = ["derive"] }
 syn = { version = "2.0", default-features = false, features = ["proc-macro"] }
 sys-locale = "0.3.1"
-sysinfo = { version = "0.40", default-features = false, features = ["system"] }
+sysinfo = { git = "https://github.com/notpeter/sysinfo", rev = "cddd242159299607917c95c24f991eedf22f69f9", default-features = false, features = ["system"] }
 tempfile = "3.20.0"
 tendril = "0.5"
 thiserror = "2.0.12"
