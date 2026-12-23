@@ -353,7 +353,30 @@ fn peer_uid(socket: impl AsFd) -> nix::Result<u32> {
     Ok(credentials.uid())
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "android")))]
+#[cfg(target_os = "illumos")]
+fn peer_uid(socket: impl AsFd) -> nix::Result<u32> {
+    use nix::errno::Errno;
+    use std::os::fd::AsRawFd;
+
+    let mut credentials = std::ptr::null_mut();
+    // SAFETY: The socket stays borrowed throughout the call. A null pointer asks
+    // getpeerucred to allocate the credentials, which we free after reading the UID.
+    let uid = unsafe {
+        Errno::result(libc::getpeerucred(
+            socket.as_fd().as_raw_fd(),
+            &mut credentials,
+        ))?;
+        let uid = libc::ucred_geteuid(credentials);
+        libc::ucred_free(credentials);
+        uid
+    };
+    if uid == libc::uid_t::MAX {
+        return Err(Errno::ENODATA);
+    }
+    Ok(uid)
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "android", target_os = "illumos")))]
 fn peer_uid(socket: impl AsFd) -> nix::Result<u32> {
     let (uid, _) = nix::unistd::getpeereid(socket)?;
     Ok(uid.as_raw())

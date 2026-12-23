@@ -45,8 +45,9 @@ use reqwest_client::ReqwestClient;
 use rpc::proto::{self, Envelope, REMOTE_SERVER_PROJECT_ID};
 use rpc::{AnyProtoClient, TypedEnvelope};
 use settings::{Settings, SettingsStore, watch_config_file};
+#[cfg(not(any(target_os = "freebsd", target_os = "illumos")))]
+use smol::Timer;
 use smol::{
-    Timer,
     channel::{Receiver, Sender},
     io::AsyncReadExt,
     stream::StreamExt as _,
@@ -606,10 +607,12 @@ pub fn execute_run(
     let startup_time = Instant::now();
     let app = gpui_platform::headless();
     let pid = std::process::id();
+    #[cfg(not(any(target_os = "freebsd", target_os = "illumos")))]
     let id = pid.to_string();
     let should_install_crash_handler =
         client::telemetry::should_install_crash_handler(*RELEASE_CHANNEL);
 
+    #[cfg(not(any(target_os = "freebsd", target_os = "illumos")))]
     let crash_handler = if should_install_crash_handler {
         Some(app.background_executor().spawn(crashes::init(
             crashes::InitCrashHandler {
@@ -634,6 +637,10 @@ pub fn execute_run(
         crashes::force_backtrace();
         None
     };
+    #[cfg(any(target_os = "freebsd", target_os = "illumos"))]
+    if should_install_crash_handler {
+        log::warn!("crash handler is not supported on this platform");
+    }
     let log_rx = init_logging_server(&log_file)?;
     log::info!(
         "starting up with PID {}:\npid_file: {:?}, log_file: {:?}, stdin_socket: {:?}, stdout_socket: {:?}, stderr_socket: {:?}",
@@ -682,6 +689,7 @@ pub fn execute_run(
     #[cfg(unix)]
     let quit_exec_socket = cleanup_exec_socket.clone();
     let run = move |cx: &mut App| {
+        #[cfg(not(any(target_os = "freebsd", target_os = "illumos")))]
         if let Some(crash_handler) = crash_handler {
             cx.spawn(async move |_cx| {
                 let _crash_handler = crash_handler.await;
@@ -783,7 +791,7 @@ pub fn execute_run(
 
         cx.background_spawn(async move {
             cleanup_old_binaries_wsl();
-            cleanup_old_binaries()
+            cleanup_old_binaries().log_err();
         })
         .detach();
 
@@ -877,9 +885,12 @@ pub enum ExecuteProxyError {
     #[error("Failed to check PidFile '{path}': {source:#}")]
     CheckPidFile {
         #[source]
-        source: CheckPidError,
+        source: anyhow::Error,
         path: PathBuf,
     },
+
+    #[error("Failed to inspect running processes: {0}")]
+    ProcessLookup(#[from] sysinfo::Error),
 
     #[error("Failed to kill existing server with pid '{pid}'")]
     KillRunningServer { pid: u32 },
@@ -914,10 +925,12 @@ pub(crate) fn execute_proxy(
 
     let server_paths = ServerPaths::new(&identifier)?;
 
+    #[cfg(not(any(target_os = "freebsd", target_os = "illumos")))]
     let id = std::process::id().to_string();
     let should_install_crash_handler =
         client::telemetry::should_install_crash_handler(*RELEASE_CHANNEL);
 
+    #[cfg(not(any(target_os = "freebsd", target_os = "illumos")))]
     if should_install_crash_handler {
         smol::spawn(crashes::init(
             crashes::InitCrashHandler {
@@ -937,6 +950,10 @@ pub(crate) fn execute_proxy(
         ))
         .detach();
     };
+    #[cfg(any(target_os = "freebsd", target_os = "illumos"))]
+    if should_install_crash_handler {
+        log::warn!("crash handler is not supported on this platform");
+    }
     log::info!("starting proxy process. PID: {}", std::process::id());
     let server_pid = {
         let server_pid =
@@ -1078,7 +1095,7 @@ fn kill_running_server(pid: u32, paths: &ServerPaths) -> Result<(), ExecuteProxy
     log::info!("killing existing server with PID {}", pid);
     let system = sysinfo::System::new_with_specifics(
         sysinfo::RefreshKind::nothing().with_processes(sysinfo::ProcessRefreshKind::nothing()),
-    );
+    )?;
 
     if let Some(process) = system.process(sysinfo::Pid::from_u32(pid)) {
         let killed = process.kill();
@@ -1222,13 +1239,6 @@ fn spawn_server_normal(binary_name: &Path, paths: &ServerPaths) -> Result<(), Sp
     Ok(())
 }
 
-#[derive(Debug, Error)]
-#[error("Failed to remove PID file for missing process (pid `{pid}`")]
-pub struct CheckPidError {
-    #[source]
-    source: std::io::Error,
-    pid: u32,
-}
 async fn check_server_running(pid: u32) -> std::io::Result<bool> {
     new_command("kill")
         .arg("-0")
@@ -1238,7 +1248,7 @@ async fn check_server_running(pid: u32) -> std::io::Result<bool> {
         .map(|output| output.status.success())
 }
 
-fn check_pid_file(paths: &ServerPaths) -> Result<Option<u32>, CheckPidError> {
+fn check_pid_file(paths: &ServerPaths) -> Result<Option<u32>> {
     let path = &paths.pid_file;
     let Some(pid) = std::fs::read_to_string(path)
         .ok()
@@ -1251,7 +1261,7 @@ fn check_pid_file(paths: &ServerPaths) -> Result<Option<u32>, CheckPidError> {
 
     let system = sysinfo::System::new_with_specifics(
         sysinfo::RefreshKind::nothing().with_processes(sysinfo::ProcessRefreshKind::nothing()),
-    );
+    )?;
 
     if system.process(sysinfo::Pid::from_u32(pid)).is_some() {
         log::debug!(
@@ -1261,7 +1271,9 @@ fn check_pid_file(paths: &ServerPaths) -> Result<Option<u32>, CheckPidError> {
         Ok(Some(pid))
     } else {
         log::debug!("Found PID file, but process with that PID does not exist. Removing PID file.");
-        std::fs::remove_file(path).map_err(|source| CheckPidError { source, pid })?;
+        std::fs::remove_file(path).with_context(|| {
+            format!("Failed to remove PID file for missing process (pid `{pid}`)")
+        })?;
         #[cfg(unix)]
         remove_exec_socket(&exec_socket_path(&paths.server_dir, pid));
         Ok(None)
@@ -1386,7 +1398,7 @@ fn cleanup_old_binaries() -> Result<()> {
         if let Some(file_name) = path.file_name()
             && let Some(version) = file_name.to_string_lossy().strip_prefix(&prefix)
             && !is_new_version(version)
-            && !is_file_in_use(file_name)
+            && !is_file_in_use(file_name)?
         {
             log::info!("removing old remote server binary: {:?}", path);
             std::fs::remove_file(&path)?;
@@ -1412,21 +1424,33 @@ fn is_new_version(version: &str) -> bool {
         .is_some_and(|(version, current_version)| version >= current_version)
 }
 
-fn is_file_in_use(file_name: &OsStr) -> bool {
-    let info = sysinfo::System::new_with_specifics(sysinfo::RefreshKind::nothing().with_processes(
-        sysinfo::ProcessRefreshKind::nothing().with_exe(sysinfo::UpdateKind::Always),
-    ));
+fn is_file_in_use(file_name: &OsStr) -> Result<bool> {
+    if is_current_executable(file_name) {
+        return Ok(true);
+    }
+
+    let info =
+        sysinfo::System::new_with_specifics(sysinfo::RefreshKind::nothing().with_processes(
+            sysinfo::ProcessRefreshKind::nothing().with_exe(sysinfo::UpdateKind::Always),
+        ))?;
 
     for process in info.processes().values() {
         if process
             .exe()
             .is_some_and(|exe| exe.file_name().is_some_and(|name| name == file_name))
         {
-            return true;
+            return Ok(true);
         }
     }
 
-    false
+    Ok(false)
+}
+
+fn is_current_executable(file_name: &OsStr) -> bool {
+    std::env::current_exe()
+        .ok()
+        .and_then(|path| path.file_name().map(|name| name == file_name))
+        .unwrap_or(false)
 }
 
 #[cfg(test)]
@@ -1564,6 +1588,16 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn current_executable_is_in_use() {
+        let current_exe = std::env::current_exe().expect("get current executable");
+        let file_name = current_exe
+            .file_name()
+            .expect("current executable has a name");
+
+        assert!(is_current_executable(file_name));
     }
 
     #[test]

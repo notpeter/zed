@@ -15911,7 +15911,9 @@ mod tests {
     fn expected_key_context_os(cx: &gpui::App) -> &'static str {
         match cx.platform_info().os {
             gpui::OperatingSystem::Mac => "macos",
-            gpui::OperatingSystem::Linux | gpui::OperatingSystem::FreeBsd => "linux",
+            gpui::OperatingSystem::Linux
+            | gpui::OperatingSystem::FreeBsd
+            | gpui::OperatingSystem::Illumos => "linux",
             gpui::OperatingSystem::Windows => "windows",
             gpui::OperatingSystem::Ios => "ios",
             gpui::OperatingSystem::Android => "android",

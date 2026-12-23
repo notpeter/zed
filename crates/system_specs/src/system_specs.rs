@@ -37,10 +37,7 @@ impl SystemSpecs {
     ) -> Task<Self> {
         let app_version = AppVersion::global(cx).to_string();
         let release_channel = ReleaseChannel::global(cx);
-        let system = System::new_with_specifics(
-            RefreshKind::nothing().with_memory(MemoryRefreshKind::everything()),
-        );
-        let memory = system.total_memory();
+        let memory = total_memory();
         let architecture = env::consts::ARCH;
         let commit_sha = match release_channel {
             ReleaseChannel::Dev | ReleaseChannel::Nightly => {
@@ -79,10 +76,7 @@ impl SystemSpecs {
         os_name: String,
         os_version: String,
     ) -> Self {
-        let system = System::new_with_specifics(
-            RefreshKind::nothing().with_memory(MemoryRefreshKind::everything()),
-        );
-        let memory = system.total_memory();
+        let memory = total_memory();
         let architecture = env::consts::ARCH;
         let commit_sha = match release_channel {
             ReleaseChannel::Dev | ReleaseChannel::Nightly => app_commit_sha.map(|sha| sha.full()),
@@ -102,6 +96,11 @@ impl SystemSpecs {
             gpu_specs: try_determine_available_gpus(),
         }
     }
+}
+
+fn total_memory() -> u64 {
+    System::new_with_specifics(RefreshKind::nothing().with_memory(MemoryRefreshKind::everything()))
+        .map_or(0, |system| system.total_memory())
 }
 
 impl Display for SystemSpecs {
